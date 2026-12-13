@@ -284,7 +284,6 @@ function step(t){
  if(shake>.25){c.style.transform=`translate(${(Math.random()-.5)*shake}px,${(Math.random()-.5)*shake}px)`;shake*=.82;}else if(c.style.transform)c.style.transform='';
  const dt=Math.min((t-last)/1000,.033)||0;last=t;
  if(playing&&!paused){
-  if(targetPaddleX!==null)paddle.x+=(targetPaddleX-paddle.x)*Math.min(1,dt*22);
   while(score>=nextHeartAt){nextHeartAt+=300;if(lives<5){lives++;floaters.push({x:W/2,y:H/2-60,text:'❤️ 分數獎勵，愛心恢復 +1',life:1.8});}else score+=50;updateHud();}
   if(paddle.w>92&&performance.now()>wideUntil){const cx=paddle.x+paddle.w/2;paddle.w=92;paddle.x=Math.max(0,Math.min(W-paddle.w,cx-paddle.w/2));}
   if(!sleigh&&performance.now()>nextSleigh){sleigh={x:W+95,y:48,dropTimer:0};floaters.push({x:W/2,y:76,text:'🎅 聖誕老人來灑禮物了！',life:1.8});jingle();}
@@ -338,11 +337,29 @@ function step(t){
  }
  draw(dt);requestAnimationFrame(step);
 }
-let targetPaddleX=null;window.dragGlow=false;
-function setPaddleTarget(clientX){
+let lastPointerX=null,lastTouchX=null;window.dragGlow=false;
+let silentAudio=null;
+function unlockAudio(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended')audio.resume();
+ }catch(e){}
+ try{
+  if(!silentAudio){
+   silentAudio=document.createElement('audio');
+   silentAudio.loop=true;silentAudio.playsInline=true;
+   silentAudio.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+  }
+  silentAudio.play().catch(()=>{});
+ }catch(e){}
+}
+function moveRelative(clientX,lastX){
+ if(lastX===null)return clientX;
  const rect=c.getBoundingClientRect();
- const px=(clientX-rect.left)/rect.width*W;
- targetPaddleX=Math.max(0,Math.min(W-paddle.w,px-paddle.w/2));
+ const dx=(clientX-lastX)/rect.width*W*1.35;
+ paddle.x=Math.max(0,Math.min(W-paddle.w,paddle.x+dx));
+ return clientX;
 }
 function pressStart(target){
  if(!playing||paused||(target&&target.closest&&target.closest('button')))return false;
@@ -351,27 +368,23 @@ function pressStart(target){
  if(balls.some(b=>b.stuck))launchStuck();
  return true;
 }
-window.addEventListener('pointerdown',e=>{pressStart(e.target);});
+window.addEventListener('pointerdown',e=>{lastPointerX=e.clientX;pressStart(e.target);});
 window.addEventListener('pointermove',e=>{
- if(!playing||paused)return;
- if(e.pointerType==='mouse'||e.buttons>0){setPaddleTarget(e.clientX);window.dragGlow=true;}
+ if(!playing||paused||e.buttons===0)return;
+ lastPointerX=moveRelative(e.clientX,lastPointerX);window.dragGlow=true;
 },{passive:true});
-window.addEventListener('pointerup',()=>{window.dragGlow=false;});
-window.addEventListener('pointercancel',()=>{window.dragGlow=false;});
-window.addEventListener('touchstart',e=>{pressStart(e.target);},{passive:true});
+window.addEventListener('pointerup',()=>{window.dragGlow=false;lastPointerX=null;});
+window.addEventListener('pointercancel',()=>{window.dragGlow=false;lastPointerX=null;});
+window.addEventListener('touchstart',e=>{const t=e.changedTouches[0];if(t)lastTouchX=t.clientX;pressStart(e.target);},{passive:true});
 window.addEventListener('touchmove',e=>{
  if(!playing||paused)return;
  const t=e.changedTouches[0];if(!t)return;
- setPaddleTarget(t.clientX);window.dragGlow=true;
+ lastTouchX=moveRelative(t.clientX,lastTouchX);window.dragGlow=true;
  e.preventDefault();
 },{passive:false});
-window.addEventListener('touchend',()=>{window.dragGlow=false;});
-window.addEventListener('touchcancel',()=>{window.dragGlow=false;});
-c.addEventListener('touchmove',e=>{
- if(!playing||paused)return;
- const t=e.changedTouches[0];if(t)setPaddleTarget(t.clientX);
- e.preventDefault();
-},{passive:false});
+window.addEventListener('touchend',()=>{window.dragGlow=false;lastTouchX=null;});
+window.addEventListener('touchcancel',()=>{window.dragGlow=false;lastTouchX=null;});
+c.addEventListener('touchmove',e=>{if(playing&&!paused)e.preventDefault();},{passive:false});
 startBtn.addEventListener('click',()=>{if(lives<=0)resetGame();overlay.hidden=true;playing=true;unlockAudio();paused=false;nextSleigh=performance.now()+16000;document.getElementById('pause').textContent='⏸';startBgm();});
 document.getElementById('pause').addEventListener('click',e=>{if(!playing)return;paused=!paused;e.currentTarget.textContent=paused?'▶':'⏸';beep(paused?330:550);});
 document.getElementById('sound').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.textContent=soundOn?'🔊':'🔇';if(soundOn){unlockAudio();beep(660);if(playing)startBgm();}else stopBgm();});
