@@ -77,7 +77,44 @@ function updateHud(){
  scoreEl.textContent=score;levelEl.textContent=level;livesEl.textContent='❤️'.repeat(Math.max(lives,0))||'💔';
  lettersEl.textContent=[...'MERRY'].map((ch,i)=>letters[i]===ch?ch:'☆').join(' ');
 }
+let shake=0;
+function buzz(pattern){
+ const total=Array.isArray(pattern)?pattern.reduce((a,b)=>a+b,0):pattern;
+ shake=Math.min(9,Math.max(shake,total/28));
+}
 function beep(freq,dur=.07,type='sine',delay=0){if(!soundOn)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();const t=audio.currentTime+delay,o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.11,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur);}catch(e){}}
+
+// Christmas BGM: Jingle Bells (public-domain melody), synthesized loop
+let bgmTimer=null,bgmStep=0;
+const NOTE={C4:261.6,D4:293.7,E4:329.6,F4:349.2,G4:392,A4:440,B4:493.9,C5:523.3,D5:587.3,E5:659.3,G5:784};
+const MELODY=[['E5',1],['E5',1],['E5',2],['E5',1],['E5',1],['E5',2],['E5',1],['G5',1],['C5',1.5],['D5',.5],['E5',4],
+['F5',1],['F5',1],['F5',1.5],['F5',.5],['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5],['E5',1],['D5',1],['D5',1],['E5',1],['D5',2],['G5',2],
+['E5',1],['E5',1],['E5',2],['E5',1],['E5',1],['E5',2],['E5',1],['G5',1],['C5',1.5],['D5',.5],['E5',4],
+['F5',1],['F5',1],['F5',1.5],['F5',.5],['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5],['G5',1],['G5',1],['F5',1],['D5',1],['C5',4]];
+NOTE.F5=698.5;
+const BASS=[130.8,98,130.8,98,174.6,130.8,98,130.8];
+function bgmNote(freq,dur,type='triangle',vol=.05){
+ try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();
+ const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+ o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(g).connect(audio.destination);o.start(t);o.stop(t+dur);}catch(e){}
+}
+function startBgm(){
+ if(bgmTimer||!soundOn)return;
+ const beat=.30;let idx=0,bar=0;
+ const playNext=()=>{
+  if(!soundOn){bgmTimer=null;return;}
+  const [note,len]=MELODY[idx];
+  bgmNote(NOTE[note],beat*len*.92,'triangle',.055);
+  bgmNote(NOTE[note]*2,beat*len*.5,'sine',.012);
+  if(idx%4===0){bgmNote(BASS[bar%BASS.length],beat*3.6,'sine',.045);bar++;}
+  if(idx%2===0)bgmNote(1568,.06,'sine',.008);
+  idx=(idx+1)%MELODY.length;
+  bgmTimer=setTimeout(playNext,beat*len*1000);
+ };
+ playNext();
+}
+function stopBgm(){if(bgmTimer){clearTimeout(bgmTimer);bgmTimer=null;}}
 function jingle(){[659,659,659,659,659,659,659,784,523,587,659].forEach((n,i)=>beep(n,.13,'triangle',i*.12));}
 const dropTypes=[
  {icon:'🎁',label:'禮物 +50',weight:24,apply(){score+=50;}},
@@ -122,11 +159,11 @@ function spawnSnackExplosion(){
  floaters.push({x:W/2,y:118,text:'🧁 零食甜點大爆炸！',life:2.2});
  snowmanHappyUntil=performance.now()+2600;
 }
-function catchDrop(d){
+function catchDrop(d){buzz(25);
  if(d.type.letter){
   letters.push(d.type.letter);
   floaters.push({x:d.x,y:paddle.y-26,text:'收集到 '+d.type.letter+'！',life:1.4});
-  if(letters.length===5){score+=300;lives=Math.min(5,lives+1);letters=[];floaters.push({x:W/2,y:H/2-40,text:'🎉 MERRY！+300 分，多一條命',life:2.2});spawnSnackExplosion();jingle();}
+  if(letters.length===5){score+=300;lives=Math.min(5,lives+1);letters=[];floaters.push({x:W/2,y:H/2-40,text:'🎉 MERRY！+300 分，多一條命',life:2.2});spawnSnackExplosion();jingle();buzz([60,40,60,40,120]);}
  }else{
   d.type.apply();
   floaters.push({x:d.x,y:paddle.y-26,text:d.type.label,life:1.4});
@@ -138,7 +175,7 @@ function destroyBrick(b){
  if(!b.alive)return;
  b.alive=false;combo++;
  const mult=Math.min(5,1+Math.floor(combo/5));
- score+=10*mult;burst(b.x+b.w/2,b.y+b.h/2,b.bomb?'#ffd166':b.color,b.bomb?30:12);
+ score+=10*mult;burst(b.x+b.w/2,b.y+b.h/2,b.bomb?'#ffd166':b.color,b.bomb?30:12);buzz(b.bomb?[40,30,70]:12);
  beep(660+Math.min(combo,18)*32,.07,'triangle');
  if(b.bomb){
   floaters.push({x:b.x+b.w/2,y:b.y-8,text:'💥 爆炸禮物！',life:1.2});
@@ -237,13 +274,14 @@ function draw(dt){
  if(playing&&balls.some(b=>b.stuck)&&!paused){x.fillStyle='#fff';x.shadowColor='#000';x.shadowBlur=6;x.font='700 16px sans-serif';x.textAlign='center';if(performance.now()<magnetUntil)x.fillText('🧲 黏住了！移動瞄準，點一下發射',W/2,H-82);x.shadowBlur=0;}
  if(paused){x.fillStyle='#0b241bcc';x.fillRect(0,0,W,H);drawSnow();x.fillStyle='#fff';x.font='700 28px sans-serif';x.textAlign='center';x.fillText('⏸ 暫停中',W/2,H/2);}
 }
-function showOverlay(title,text,btn){msg.textContent=title;sub.innerHTML=text;startBtn.textContent=btn;overlay.hidden=false;playing=false;}
+function showOverlay(title,text,btn){stopBgm();msg.textContent=title;sub.innerHTML=text;startBtn.textContent=btn;overlay.hidden=false;playing=false;}
 function launchStuck(){
  const speed=330+level*28;let launchedAny=false;
  balls.forEach(ball=>{if(ball.stuck){ball.stuck=false;ball.vx=(ball.offset||(Math.random()>.5?.42:-.42))*speed;ball.vy=-Math.sqrt(Math.max(speed*speed-ball.vx*ball.vx,10000));launchedAny=true;}});
  if(launchedAny)beep(700);
 }
 function step(t){
+ if(shake>.25){c.style.transform=`translate(${(Math.random()-.5)*shake}px,${(Math.random()-.5)*shake}px)`;shake*=.82;}else if(c.style.transform)c.style.transform='';
  const dt=Math.min((t-last)/1000,.033)||0;last=t;
  if(playing&&!paused){
   while(score>=nextHeartAt){nextHeartAt+=300;if(lives<5){lives++;floaters.push({x:W/2,y:H/2-60,text:'❤️ 分數獎勵，愛心恢復 +1',life:1.8});}else score+=50;updateHud();}
@@ -274,7 +312,7 @@ function step(t){
     const hit=Math.max(-1,Math.min(1,(ball.x-(paddle.x+paddle.w/2))/(paddle.w/2)));
     combo=0;
     if(performance.now()<magnetUntil){ball.stuck=true;ball.offset=hit;ball.vx=0;ball.vy=0;ball.y=paddle.y-ball.r-2;beep(520,.08,'triangle');}
-    else{const speed=Math.min(330+level*28,560);ball.vx=hit*speed*.78;ball.vy=-Math.sqrt(Math.max(speed*speed-ball.vx*ball.vx,10000));ball.y=paddle.y-ball.r-1;beep(620,.06,'triangle');}
+    else{buzz(8);const speed=Math.min(330+level*28,560);ball.vx=hit*speed*.78;ball.vy=-Math.sqrt(Math.max(speed*speed-ball.vx*ball.vx,10000));ball.y=paddle.y-ball.r-1;beep(620,.06,'triangle');}
    }
    for(const b of bricks){
     if(!b.alive)continue;
@@ -291,7 +329,7 @@ function step(t){
    level++;combo=0;melt=0;if(lives<5)lives++;makeBricks();resetBall();updateHud();jingle();
    floaters.push({x:W/2,y:H/2-30,text:'🎄 第 '+level+' 關：'+patternNames[(level-1)%patterns.length]+'　❤️+1',life:2});
   }else if(balls.length===0){
-   lives--;combo=0;melt++;updateHud();beep(180,.22,'sawtooth');
+   lives--;combo=0;melt++;updateHud();beep(180,.22,'sawtooth');buzz([90,40,90]);
    if(lives<=0)showOverlay('🎄 遊戲結束',`你得到 ${score} 分，打到第 ${level} 關！<br>聖誕快樂，再玩一次吧。`,'再玩一次');
    else resetBall();
   }
@@ -299,7 +337,7 @@ function step(t){
  draw(dt);requestAnimationFrame(step);
 }
 let drag=null;
-window.addEventListener('pointerdown',e=>{
+window.addEventListener('pointerdown',e=>{if(playing&&soundOn)unlockAudio();
  if(!playing||paused||e.target.closest('button'))return;
  drag={id:e.pointerId,startX:e.clientX,startPaddle:paddle.x,time:performance.now(),moved:0};
 });
@@ -318,9 +356,9 @@ function endDrag(e){
 }
 window.addEventListener('pointerup',endDrag);
 window.addEventListener('pointercancel',endDrag);
-startBtn.addEventListener('click',()=>{if(lives<=0)resetGame();overlay.hidden=true;playing=true;paused=false;nextSleigh=performance.now()+16000;document.getElementById('pause').textContent='⏸';jingle();});
+startBtn.addEventListener('click',()=>{if(lives<=0)resetGame();overlay.hidden=true;playing=true;unlockAudio();paused=false;nextSleigh=performance.now()+16000;document.getElementById('pause').textContent='⏸';startBgm();});
 document.getElementById('pause').addEventListener('click',e=>{if(!playing)return;paused=!paused;e.currentTarget.textContent=paused?'▶':'⏸';beep(paused?330:550);});
-document.getElementById('sound').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.textContent=soundOn?'🔊':'🔇';if(soundOn)beep(660);});
+document.getElementById('sound').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.textContent=soundOn?'🔊':'🔇';if(soundOn){unlockAudio();beep(660);if(playing)startBgm();}else stopBgm();});
 document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')paddle.x=Math.max(0,paddle.x-28);if(e.key==='ArrowRight')paddle.x=Math.min(W-paddle.w,paddle.x+28);});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing&&balls.some(b=>!b.stuck)&&!paused){paused=true;document.getElementById('pause').textContent='▶';}});
 resetGame();requestAnimationFrame(step);
