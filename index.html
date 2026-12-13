@@ -250,8 +250,8 @@ function draw(dt){
  x.fillStyle='#fff';x.fillRect(paddle.x,paddle.y,paddle.w,paddle.h);x.fillStyle='#d93636';
  for(let i=-1;i<9;i++){x.save();x.translate(paddle.x+i*18,paddle.y);x.rotate(.55);x.fillRect(0,-8,8,paddle.h+18);x.restore();}
  x.restore();
- x.strokeStyle=performance.now()<magnetUntil?'#7dd3fc':'#ffffffaa';x.lineWidth=performance.now()<magnetUntil?3:1.5;
- x.beginPath();x.roundRect(paddle.x,paddle.y,paddle.w,paddle.h,8);x.stroke();
+ x.strokeStyle=window.dragGlow?'#7bf1a8':(performance.now()<magnetUntil?'#7dd3fc':'#ffffffaa');x.lineWidth=window.dragGlow?4:(performance.now()<magnetUntil?3:1.5);x.shadowColor='#7bf1a8';x.shadowBlur=window.dragGlow?18:0;
+ x.beginPath();x.roundRect(paddle.x,paddle.y,paddle.w,paddle.h,8);x.stroke();x.shadowBlur=0;
  balls.forEach(drawBall);
  for(const d of drops){
   if(d.type.snack){
@@ -284,6 +284,7 @@ function step(t){
  if(shake>.25){c.style.transform=`translate(${(Math.random()-.5)*shake}px,${(Math.random()-.5)*shake}px)`;shake*=.82;}else if(c.style.transform)c.style.transform='';
  const dt=Math.min((t-last)/1000,.033)||0;last=t;
  if(playing&&!paused){
+  if(targetPaddleX!==null)paddle.x+=(targetPaddleX-paddle.x)*Math.min(1,dt*22);
   while(score>=nextHeartAt){nextHeartAt+=300;if(lives<5){lives++;floaters.push({x:W/2,y:H/2-60,text:'❤️ 分數獎勵，愛心恢復 +1',life:1.8});}else score+=50;updateHud();}
   if(paddle.w>92&&performance.now()>wideUntil){const cx=paddle.x+paddle.w/2;paddle.w=92;paddle.x=Math.max(0,Math.min(W-paddle.w,cx-paddle.w/2));}
   if(!sleigh&&performance.now()>nextSleigh){sleigh={x:W+95,y:48,dropTimer:0};floaters.push({x:W/2,y:76,text:'🎅 聖誕老人來灑禮物了！',life:1.8});jingle();}
@@ -337,54 +338,40 @@ function step(t){
  }
  draw(dt);requestAnimationFrame(step);
 }
-let drag=null;
-window.addEventListener('pointerdown',e=>{if(playing&&soundOn)unlockAudio();
- if(!playing||paused||e.target.closest('button'))return;
- drag={id:e.pointerId,startX:e.clientX,startPaddle:paddle.x,time:performance.now(),moved:0};
- if(balls.some(b=>b.stuck))launchStuck();
-});
-window.addEventListener('pointermove',e=>{
- if(!drag||e.pointerId!==drag.id)return;
- const rect=c.getBoundingClientRect(),dx=(e.clientX-drag.startX)/rect.width*W*1.6;
- drag.moved=Math.max(drag.moved,Math.abs(e.clientX-drag.startX));
- paddle.x=Math.max(0,Math.min(W-paddle.w,drag.startPaddle+dx));
- e.preventDefault();
-},{passive:false});
-function endDrag(e){
- if(!drag||e.pointerId!==drag.id)return;
- const wasTap=drag.moved<14&&performance.now()-drag.time<700;
- drag=null;
- if(wasTap&&playing&&!paused)launchStuck();
+let targetPaddleX=null;window.dragGlow=false;
+function setPaddleTarget(clientX){
+ const rect=c.getBoundingClientRect();
+ const px=(clientX-rect.left)/rect.width*W;
+ targetPaddleX=Math.max(0,Math.min(W-paddle.w,px-paddle.w/2));
 }
-window.addEventListener('pointerup',endDrag);
-window.addEventListener('pointercancel',endDrag);
-
-// Touch fallback for in-app browsers (LINE/IG) where pointer events can be swallowed
-let touchDrag=null;
-window.addEventListener('touchstart',e=>{
- if(!playing||paused||e.target.closest('button'))return;
+function pressStart(target){
+ if(!playing||paused||(target&&target.closest&&target.closest('button')))return false;
  if(soundOn)unlockAudio();
- const t=e.changedTouches[0];
- touchDrag={id:t.identifier,startX:t.clientX,startPaddle:paddle.x,time:performance.now(),moved:0};
+ window.dragGlow=true;
  if(balls.some(b=>b.stuck))launchStuck();
+ return true;
+}
+window.addEventListener('pointerdown',e=>{pressStart(e.target);});
+window.addEventListener('pointermove',e=>{
+ if(!playing||paused)return;
+ if(e.pointerType==='mouse'||e.buttons>0){setPaddleTarget(e.clientX);window.dragGlow=true;}
 },{passive:true});
+window.addEventListener('pointerup',()=>{window.dragGlow=false;});
+window.addEventListener('pointercancel',()=>{window.dragGlow=false;});
+window.addEventListener('touchstart',e=>{pressStart(e.target);},{passive:true});
 window.addEventListener('touchmove',e=>{
- if(!touchDrag)return;
- const t=[...e.changedTouches].find(o=>o.identifier===touchDrag.id);if(!t)return;
- const rect=c.getBoundingClientRect(),dx=(t.clientX-touchDrag.startX)/rect.width*W*1.6;
- touchDrag.moved=Math.max(touchDrag.moved,Math.abs(t.clientX-touchDrag.startX));
- paddle.x=Math.max(0,Math.min(W-paddle.w,touchDrag.startPaddle+dx));
+ if(!playing||paused)return;
+ const t=e.changedTouches[0];if(!t)return;
+ setPaddleTarget(t.clientX);window.dragGlow=true;
  e.preventDefault();
 },{passive:false});
-function endTouch(e){
- if(!touchDrag)return;
- const t=[...e.changedTouches].find(o=>o.identifier===touchDrag.id);if(!t)return;
- const wasTap=touchDrag.moved<14&&performance.now()-touchDrag.time<700;
- touchDrag=null;
- if(wasTap&&playing&&!paused)launchStuck();
-}
-window.addEventListener('touchend',endTouch);
-window.addEventListener('touchcancel',endTouch);
+window.addEventListener('touchend',()=>{window.dragGlow=false;});
+window.addEventListener('touchcancel',()=>{window.dragGlow=false;});
+c.addEventListener('touchmove',e=>{
+ if(!playing||paused)return;
+ const t=e.changedTouches[0];if(t)setPaddleTarget(t.clientX);
+ e.preventDefault();
+},{passive:false});
 startBtn.addEventListener('click',()=>{if(lives<=0)resetGame();overlay.hidden=true;playing=true;unlockAudio();paused=false;nextSleigh=performance.now()+16000;document.getElementById('pause').textContent='⏸';startBgm();});
 document.getElementById('pause').addEventListener('click',e=>{if(!playing)return;paused=!paused;e.currentTarget.textContent=paused?'▶':'⏸';beep(paused?330:550);});
 document.getElementById('sound').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.textContent=soundOn?'🔊':'🔇';if(soundOn){unlockAudio();beep(660);if(playing)startBgm();}else stopBgm();});
