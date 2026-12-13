@@ -300,7 +300,7 @@ function step(t){
   floaters=floaters.filter(f=>f.life>0);
   for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*dt;p.life-=dt;}
   particles=particles.filter(p=>p.life>0);
-  if(balls.some(b=>b.stuck&&performance.now()-(b.stuckSince||0)>4500))launchStuck();
+  if(balls.some(b=>b.stuck&&performance.now()-(b.stuckSince||0)>2500))launchStuck();
   for(const ball of [...balls]){
    if(!ball.stuck&&ball.y>paddle.y+26){balls=balls.filter(o=>o!==ball);continue;}
    if(!ball.stuck&&Math.hypot(ball.vx,ball.vy)<90){ball.vy=-300;ball.vx=ball.vx||120;}
@@ -341,18 +341,18 @@ let drag=null;
 window.addEventListener('pointerdown',e=>{if(playing&&soundOn)unlockAudio();
  if(!playing||paused||e.target.closest('button'))return;
  drag={id:e.pointerId,startX:e.clientX,startPaddle:paddle.x,time:performance.now(),moved:0};
- if(balls.some(b=>b.stuck&&performance.now()-(b.stuckSince||0)>1200))launchStuck();
+ if(balls.some(b=>b.stuck))launchStuck();
 });
 window.addEventListener('pointermove',e=>{
  if(!drag||e.pointerId!==drag.id)return;
- const rect=c.getBoundingClientRect(),dx=(e.clientX-drag.startX)/rect.width*W*1.15;
+ const rect=c.getBoundingClientRect(),dx=(e.clientX-drag.startX)/rect.width*W*1.6;
  drag.moved=Math.max(drag.moved,Math.abs(e.clientX-drag.startX));
  paddle.x=Math.max(0,Math.min(W-paddle.w,drag.startPaddle+dx));
  e.preventDefault();
 },{passive:false});
 function endDrag(e){
  if(!drag||e.pointerId!==drag.id)return;
- const wasTap=drag.moved<9&&performance.now()-drag.time<380;
+ const wasTap=drag.moved<14&&performance.now()-drag.time<700;
  drag=null;
  if(wasTap&&playing&&!paused)launchStuck();
 }
@@ -366,12 +366,12 @@ window.addEventListener('touchstart',e=>{
  if(soundOn)unlockAudio();
  const t=e.changedTouches[0];
  touchDrag={id:t.identifier,startX:t.clientX,startPaddle:paddle.x,time:performance.now(),moved:0};
- if(balls.some(b=>b.stuck&&performance.now()-(b.stuckSince||0)>1200))launchStuck();
+ if(balls.some(b=>b.stuck))launchStuck();
 },{passive:true});
 window.addEventListener('touchmove',e=>{
  if(!touchDrag)return;
  const t=[...e.changedTouches].find(o=>o.identifier===touchDrag.id);if(!t)return;
- const rect=c.getBoundingClientRect(),dx=(t.clientX-touchDrag.startX)/rect.width*W*1.15;
+ const rect=c.getBoundingClientRect(),dx=(t.clientX-touchDrag.startX)/rect.width*W*1.6;
  touchDrag.moved=Math.max(touchDrag.moved,Math.abs(t.clientX-touchDrag.startX));
  paddle.x=Math.max(0,Math.min(W-paddle.w,touchDrag.startPaddle+dx));
  e.preventDefault();
@@ -379,7 +379,7 @@ window.addEventListener('touchmove',e=>{
 function endTouch(e){
  if(!touchDrag)return;
  const t=[...e.changedTouches].find(o=>o.identifier===touchDrag.id);if(!t)return;
- const wasTap=touchDrag.moved<9&&performance.now()-touchDrag.time<380;
+ const wasTap=touchDrag.moved<14&&performance.now()-touchDrag.time<700;
  touchDrag=null;
  if(wasTap&&playing&&!paused)launchStuck();
 }
